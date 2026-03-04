@@ -1,0 +1,1461 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="format-detection" content="telephone=no">
+    <title>记账工具 | 手机版</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* 基础重置 & 全局样式 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', Arial, sans-serif;
+            touch-action: manipulation; /* 禁用双击缩放，提升点击响应 */
+        }
+        
+        body {
+            width: 100%;
+            min-height: 100vh;
+            padding: 10px;
+            background-color: #f5f7fa;
+            color: #333;
+            -webkit-tap-highlight-color: transparent; /* 去除苹果点击高亮 */
+            font-size: 16px; /* 基础字号适配手机 */
+        }
+        
+        /* 容器样式 - 适配手机屏幕 */
+        .container {
+            background: white;
+            border-radius: 20px; /* 更大圆角，更符合手机审美 */
+            box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+            padding: 20px 15px;
+            margin-bottom: 15px;
+            overflow: hidden;
+        }
+        
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 25px;
+            font-weight: 600;
+            font-size: 22px;
+            letter-spacing: 0.5px;
+        }
+        
+        /* 顶部快捷操作栏 - 优化筛选交互 */
+        .filter-section {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 25px;
+            padding: 0 5px;
+            align-items: center;
+        }
+        
+        .filter-group {
+            flex: 1;
+            min-width: 110px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        
+        .filter-group label {
+            font-weight: 500;
+            color: #666;
+            font-size: 13px;
+        }
+        
+        .filter-group select {
+            padding: 12px 10px;
+            border: 1px solid #e0e0e0;
+            border-radius: 12px;
+            font-size: 15px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
+            background-size: 18px;
+            background-color: #f9f9f9;
+        }
+        
+        .view-type {
+            display: flex;
+            gap: 8px;
+            flex: 1;
+            min-width: 120px;
+        }
+        
+        .view-btn {
+            flex: 1;
+            padding: 12px 0;
+            border: 1px solid #e0e0e0;
+            border-radius: 12px;
+            background: #f9f9f9;
+            cursor: pointer;
+            font-size: 15px;
+            transition: all 0.2s ease;
+        }
+        
+        .view-btn.active {
+            background: #3498db;
+            color: white;
+            border-color: #3498db;
+            box-shadow: 0 2px 8px rgba(52, 152, 219, 0.3);
+        }
+        
+        #apply-filter {
+            flex: 1;
+            min-width: 100px;
+            padding: 12px 0;
+            font-size: 15px;
+            border-radius: 12px;
+            background: #3498db;
+            color: white;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        #apply-filter:active {
+            background: #2980b9;
+            transform: scale(0.98);
+        }
+        
+        /* 输入区域 - 核心交互优化 */
+        .input-section {
+            margin-bottom: 25px;
+            border: 1px solid #f0f0f0;
+            border-radius: 16px;
+            padding: 20px 15px;
+            background: #fafafa;
+        }
+        
+        .input-tabs {
+            display: flex;
+            border-bottom: 2px solid #f0f0f0;
+            margin-bottom: 20px;
+            position: relative;
+        }
+        
+        .input-tab {
+            flex: 1;
+            text-align: center;
+            padding: 10px 0;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 500;
+            color: #666;
+            position: relative;
+            z-index: 1;
+            transition: color 0.2s ease;
+        }
+        
+        .input-tab.active {
+            color: #3498db;
+        }
+        
+        /* 标签页滑动指示器 */
+        .input-tabs::after {
+            content: '';
+            position: absolute;
+            bottom: -2px;
+            left: 0;
+            width: 50%;
+            height: 2px;
+            background: #3498db;
+            border-radius: 2px;
+            transition: left 0.3s ease;
+        }
+        
+        .input-tabs .input-tab:nth-child(2).active ~ ::after {
+            left: 50%;
+        }
+        
+        .input-content {
+            display: none;
+        }
+        
+        .input-content.active {
+            display: block;
+            animation: fadeIn 0.3s ease;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .single-input {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        
+        .batch-item {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding: 15px;
+            border: 1px solid #e0e0e0;
+            border-radius: 12px;
+            margin-bottom: 12px;
+            background: white;
+        }
+        
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        
+        label {
+            font-weight: 500;
+            color: #444;
+            font-size: 14px;
+        }
+        
+        /* 输入框优化 - 触屏友好 */
+        input, select, textarea {
+            padding: 14px 12px;
+            border: 1px solid #e0e0e0;
+            border-radius: 12px;
+            font-size: 16px; /* 防止苹果自动缩放 */
+            -webkit-appearance: none;
+            appearance: none;
+            background: white;
+            transition: border 0.2s ease, box-shadow 0.2s ease;
+        }
+        
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: #3498db;
+            box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.1);
+        }
+        
+        /* 按钮样式 - 超大点击区域，触屏友好 */
+        .btn {
+            padding: 16px 0;
+            border: none;
+            border-radius: 16px;
+            background-color: #3498db;
+            color: white;
+            font-size: 17px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 10px;
+            transition: all 0.2s ease;
+            font-weight: 500;
+        }
+        
+        .btn:active {
+            transform: scale(0.98);
+            background-color: #2980b9;
+        }
+        
+        .btn-danger {
+            background-color: #e74c3c;
+        }
+        
+        .btn-danger:active {
+            background-color: #c0392b;
+        }
+        
+        .btn-secondary {
+            background-color: #95a5a6;
+        }
+        
+        .btn-secondary:active {
+            background-color: #7f8c8d;
+        }
+        
+        .btn-sm {
+            padding: 10px 16px;
+            font-size: 15px;
+            border-radius: 10px;
+            min-height: 40px; /* 最小点击高度，适配触屏 */
+            min-width: 80px; /* 最小点击宽度 */
+        }
+        
+        /* 统计卡片 - 视觉增强 */
+        .stats-section {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 25px;
+        }
+        
+        .stat-card {
+            padding: 20px 10px;
+            border-radius: 16px;
+            background: linear-gradient(135deg, #f8f9fa 0%, #eef2f5 100%);
+            text-align: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.03);
+            transition: transform 0.2s ease;
+        }
+        
+        .stat-card:active {
+            transform: scale(0.98);
+        }
+        
+        .stat-card h3 {
+            margin-bottom: 8px;
+            color: #666;
+            font-size: 13px;
+        }
+        
+        .stat-value {
+            font-size: 20px;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+        }
+        
+        .income {
+            color: #2ecc71;
+        }
+        
+        .expense {
+            color: #e74c3c;
+        }
+        
+        .balance {
+            color: #3498db;
+        }
+        
+        /* 表格适配 - 横向滚动优化 */
+        .table-wrapper {
+            overflow-x: auto;
+            border-radius: 12px;
+            margin: 15px 0;
+            -webkit-overflow-scrolling: touch; /* 苹果弹性滚动 */
+        }
+        
+        .records-table, .year-summary {
+            width: 100%;
+            min-width: 500px; /* 保证表格内容不挤压 */
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+        
+        .records-table th, .records-table td {
+            padding: 14px 10px;
+            white-space: nowrap;
+            text-align: left;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        
+        .records-table th {
+            background-color: #f9f9f9;
+            font-weight: 600;
+            color: #444;
+            font-size: 13px;
+        }
+        
+        .records-table tr:hover {
+            background-color: #f8f9fa;
+        }
+        
+        .year-summary th, .year-summary td {
+            padding: 12px 8px;
+            text-align: center;
+            border: 1px solid #e0e0e0;
+            font-size: 13px;
+        }
+        
+        .year-summary th {
+            background: #f9f9f9;
+        }
+        
+        /* 图表容器 */
+        .chart-container {
+            height: 280px;
+            margin: 25px 0;
+            border-radius: 16px;
+            overflow: hidden;
+            background: white;
+            padding: 10px;
+        }
+        
+        /* 记录列表标题栏 */
+        .records-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        
+        .records-header h2 {
+            font-size: 17px;
+            color: #2c3e50;
+        }
+        
+        /* 添加批量行按钮 */
+        .add-batch-row {
+            margin: 15px 0;
+            text-align: center;
+        }
+        
+        /* 空状态优化 */
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #999;
+            font-size: 15px;
+        }
+        
+        .empty-state i {
+            font-size: 40px;
+            margin-bottom: 15px;
+            display: block;
+            color: #ddd;
+        }
+        
+        /* 操作提示弹窗 */
+        .toast {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.8);
+            color: white;
+            padding: 12px 20px;
+            border-radius: 30px;
+            font-size: 15px;
+            z-index: 9999;
+            opacity: 0;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+            transform: translateX(-50%) translateY(20px);
+        }
+        
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+        
+        /* 适配底部安全区 */
+        .safe-area {
+            height: constant(safe-area-inset-bottom);
+            height: env(safe-area-inset-bottom);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>极简记账</h1>
+        
+        <!-- 时间筛选区域 -->
+        <div class="filter-section">
+            <div class="filter-group">
+                <label for="filter-year">选择年份</label>
+                <select id="filter-year">
+                    <!-- 动态生成年份选项 -->
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="filter-month">选择月份</label>
+                <select id="filter-month">
+                    <option value="0">全年</option>
+                    <option value="1">1月</option>
+                    <option value="2">2月</option>
+                    <option value="3">3月</option>
+                    <option value="4">4月</option>
+                    <option value="5">5月</option>
+                    <option value="6">6月</option>
+                    <option value="7">7月</option>
+                    <option value="8">8月</option>
+                    <option value="9">9月</option>
+                    <option value="10">10月</option>
+                    <option value="11">11月</option>
+                    <option value="12">12月</option>
+                </select>
+            </div>
+            <div class="view-type">
+                <button class="view-btn active" data-view="month">按月</button>
+                <button class="view-btn" data-view="year">按年</button>
+            </div>
+            <button id="apply-filter">确定</button>
+        </div>
+        
+        <!-- 输入区域 -->
+        <div class="input-section">
+            <div class="input-tabs">
+                <div class="input-tab active" data-tab="single">单条添加</div>
+                <div class="input-tab" data-tab="batch">批量添加</div>
+            </div>
+            
+            <!-- 单条添加 -->
+            <div class="input-content active" id="single-content">
+                <div class="single-input">
+                    <div class="form-group">
+                        <label for="record-date">日期</label>
+                        <input type="date" id="record-date" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="record-type">类型</label>
+                        <select id="record-type" required>
+                            <option value="income">收入</option>
+                            <option value="expense">支出</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="record-amount">金额 (元)</label>
+                        <input type="number" id="record-amount" min="0.01" step="0.01" required placeholder="请输入金额">
+                    </div>
+                    <div class="form-group">
+                        <label for="record-category">分类</label>
+                        <select id="record-category" required>
+                            <option value="salary">工资</option>
+                            <option value="bonus">奖金</option>
+                            <option value="food">餐饮</option>
+                            <option value="shopping">购物</option>
+                            <option value="transport">交通</option>
+                            <option value="housing">住房</option>
+                            <option value="entertainment">娱乐</option>
+                            <option value="other">其他</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="record-note">备注</label>
+                        <input type="text" id="record-note" placeholder="可选，例如：午餐、打车费等">
+                    </div>
+                    <button class="btn" id="add-record">添加记录</button>
+                </div>
+            </div>
+            
+            <!-- 批量添加 -->
+            <div class="input-content" id="batch-content">
+                <div class="batch-input" id="batch-container">
+                    <!-- 批量记录行 -->
+                    <div class="batch-item">
+                        <div class="form-group">
+                            <label>日期</label>
+                            <input type="date" class="batch-date" required>
+                        </div>
+                        <div class="form-group">
+                            <label>类型</label>
+                            <select class="batch-type" required>
+                                <option value="income">收入</option>
+                                <option value="expense">支出</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>金额</label>
+                            <input type="number" class="batch-amount" min="0.01" step="0.01" required placeholder="0.00">
+                        </div>
+                        <div class="form-group">
+                            <label>分类</label>
+                            <select class="batch-category" required>
+                                <option value="salary">工资</option>
+                                <option value="bonus">奖金</option>
+                                <option value="food">餐饮</option>
+                                <option value="shopping">购物</option>
+                                <option value="transport">交通</option>
+                                <option value="housing">住房</option>
+                                <option value="entertainment">娱乐</option>
+                                <option value="other">其他</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>备注</label>
+                            <input type="text" class="batch-note" placeholder="可选">
+                        </div>
+                        <div class="form-group" style="align-self: flex-end;">
+                            <button class="btn btn-danger btn-sm remove-batch" style="display: none;">删除</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="add-batch-row">
+                    <button class="btn btn-secondary btn-sm" id="add-batch-row">+ 添加一行</button>
+                </div>
+                <button class="btn" id="add-batch-records">批量添加记录</button>
+            </div>
+        </div>
+        
+        <!-- 统计区域 -->
+        <div class="stats-section">
+            <div class="stat-card">
+                <h3 id="stat-title-1">本月收入</h3>
+                <div class="stat-value income" id="total-income">¥ 0.00</div>
+            </div>
+            <div class="stat-card">
+                <h3 id="stat-title-2">本月支出</h3>
+                <div class="stat-value expense" id="total-expense">¥ 0.00</div>
+            </div>
+            <div class="stat-card">
+                <h3 id="stat-title-3">本月结余</h3>
+                <div class="stat-value balance" id="total-balance">¥ 0.00</div>
+            </div>
+        </div>
+        
+        <!-- 年度汇总表格 (默认隐藏) -->
+        <div id="year-summary-container" style="display: none;">
+            <h3 style="margin-bottom: 15px; font-size: 17px; color: #2c3e50;">年度收支汇总</h3>
+            <div class="table-wrapper">
+                <table class="year-summary">
+                    <thead>
+                        <tr>
+                            <th>月份</th>
+                            <th>收入 (元)</th>
+                            <th>支出 (元)</th>
+                            <th>结余 (元)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="year-summary-body">
+                        <!-- 动态生成年度汇总数据 -->
+                    </tbody>
+                    <tfoot>
+                        <tr style="font-weight: bold;">
+                            <td>总计</td>
+                            <td id="year-total-income">¥ 0.00</td>
+                            <td id="year-total-expense">¥ 0.00</td>
+                            <td id="year-total-balance">¥ 0.00</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+        
+        <!-- 图表展示 -->
+        <div class="chart-container">
+            <canvas id="expense-chart"></canvas>
+        </div>
+        
+        <!-- 记录列表 -->
+        <div class="records-section">
+            <div class="records-header">
+                <h2 id="records-title" style="font-size: 17px;">本月记账记录</h2>
+                <button class="btn btn-secondary btn-sm" id="clear-all">清空所有记录</button>
+            </div>
+            <div class="table-wrapper">
+                <table class="records-table">
+                    <thead>
+                        <tr>
+                            <th>日期</th>
+                            <th>类型</th>
+                            <th>分类</th>
+                            <th>金额 (元)</th>
+                            <th>备注</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="records-list">
+                        <tr>
+                            <td colspan="6" style="text-align: center; color: #999;">
+                                <div class="empty-state">
+                                    <i>📝</i>
+                                    暂无记录，请添加记账数据
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 提示弹窗 -->
+    <div class="toast" id="toast"></div>
+    <div class="safe-area"></div>
+
+    <script>
+        // DOM元素获取
+        const recordDate = document.getElementById('record-date');
+        const recordType = document.getElementById('record-type');
+        const recordAmount = document.getElementById('record-amount');
+        const recordCategory = document.getElementById('record-category');
+        const recordNote = document.getElementById('record-note');
+        const addRecordBtn = document.getElementById('add-record');
+        const clearAllBtn = document.getElementById('clear-all');
+        const toast = document.getElementById('toast');
+        
+        // 筛选相关
+        const filterYear = document.getElementById('filter-year');
+        const filterMonth = document.getElementById('filter-month');
+        const applyFilterBtn = document.getElementById('apply-filter');
+        const viewButtons = document.querySelectorAll('.view-btn');
+        
+        // 统计相关
+        const totalIncome = document.getElementById('total-income');
+        const totalExpense = document.getElementById('total-expense');
+        const totalBalance = document.getElementById('total-balance');
+        const statTitle1 = document.getElementById('stat-title-1');
+        const statTitle2 = document.getElementById('stat-title-2');
+        const statTitle3 = document.getElementById('stat-title-3');
+        const recordsTitle = document.getElementById('records-title');
+        
+        // 记录列表
+        const recordsList = document.getElementById('records-list');
+        
+        // 批量添加相关
+        const inputTabs = document.querySelectorAll('.input-tab');
+        const inputContents = document.querySelectorAll('.input-content');
+        const batchContainer = document.getElementById('batch-container');
+        const addBatchRowBtn = document.getElementById('add-batch-row');
+        const addBatchRecordsBtn = document.getElementById('add-batch-records');
+        const yearSummaryContainer = document.getElementById('year-summary-container');
+        const yearSummaryBody = document.getElementById('year-summary-body');
+        const yearTotalIncome = document.getElementById('year-total-income');
+        const yearTotalExpense = document.getElementById('year-total-expense');
+        const yearTotalBalance = document.getElementById('year-total-balance');
+        
+        // 全局变量
+        let records = JSON.parse(localStorage.getItem('accountingRecords')) || [];
+        let currentView = 'month'; // month / year
+        let currentYear = new Date().getFullYear();
+        let currentMonth = new Date().getMonth() + 1;
+        let expenseChart = null;
+        
+        // 分类名称映射
+        const categoryNames = {
+            'salary': '工资',
+            'bonus': '奖金',
+            'food': '餐饮',
+            'shopping': '购物',
+            'transport': '交通',
+            'housing': '住房',
+            'entertainment': '娱乐',
+            'other': '其他'
+        };
+        
+        // 初始化
+        init();
+        
+        function init() {
+            // 初始化日期为今天
+            const today = new Date();
+            const formattedDate = today.toISOString().split('T')[0];
+            recordDate.value = formattedDate;
+            
+            // 初始化年份下拉框
+            initYearSelector();
+            
+            // 设置当前年月选中
+            filterYear.value = currentYear;
+            filterMonth.value = currentMonth;
+            
+            // 初始化图表
+            initChart();
+            
+            // 绑定事件
+            bindEvents();
+            
+            // 加载数据
+            updateFilteredData();
+            
+            // 适配苹果键盘收起事件
+            window.addEventListener('resize', () => {
+                window.scrollTo(0, 0);
+            });
+        }
+        
+        // 初始化年份选择器
+        function initYearSelector() {
+            const today = new Date();
+            const currentYear = today.getFullYear();
+            const startYear = 2020;
+            
+            // 清空现有选项
+            filterYear.innerHTML = '';
+            
+            // 生成年份选项
+            for (let year = currentYear; year >= startYear; year--) {
+                const option = document.createElement('option');
+                option.value = year;
+                option.textContent = year + '年';
+                filterYear.appendChild(option);
+            }
+        }
+        
+        // 初始化图表（适配手机尺寸）
+        function initChart() {
+            const ctx = document.getElementById('expense-chart').getContext('2d');
+            
+            expenseChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: [],
+                    datasets: [
+                        {
+                            label: '收入',
+                            data: [],
+                            backgroundColor: '#2ecc71',
+                            borderColor: '#27ae60',
+                            borderWidth: 1,
+                            borderRadius: 6, // 柱状图圆角，更美观
+                        },
+                        {
+                            label: '支出',
+                            data: [],
+                            backgroundColor: '#e74c3c',
+                            borderColor: '#c0392b',
+                            borderWidth: 1,
+                            borderRadius: 6,
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: '金额 (元)',
+                                font: { size: 12, weight: '500' }
+                            },
+                            ticks: { 
+                                font: { size: 12 },
+                                padding: 10
+                            },
+                            grid: {
+                                display: true,
+                                color: '#f0f0f0'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: currentView === 'month' ? '日期' : '月份',
+                                font: { size: 12, weight: '500' }
+                            },
+                            ticks: { 
+                                font: { size: 12 },
+                                padding: 10
+                            },
+                            grid: {
+                                display: false
+                            }
+                        }
+                    },
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: currentView === 'month' ? '本月收支趋势' : '年度收支趋势',
+                            font: { size: 16, weight: '600' },
+                            padding: {
+                                bottom: 20
+                            }
+                        },
+                        legend: {
+                            position: 'top',
+                            labels: { 
+                                font: { size: 13 },
+                                padding: 20
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(0,0,0,0.8)',
+                            padding: 12,
+                            borderRadius: 8,
+                            titleFont: { size: 14 },
+                            bodyFont: { size: 13 },
+                            displayColors: false
+                        }
+                    },
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
+                    animation: {
+                        duration: 500, // 动画时长，更流畅
+                        easing: 'easeOutQuart'
+                    }
+                }
+            });
+        }
+        
+        // 绑定事件
+        function bindEvents() {
+            // 单条添加记录
+            addRecordBtn.addEventListener('click', addSingleRecord);
+            
+            // 清空所有记录
+            clearAllBtn.addEventListener('click', clearAllRecords);
+            
+            // 切换输入标签
+            inputTabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    inputTabs.forEach(t => t.classList.remove('active'));
+                    inputContents.forEach(c => c.classList.remove('active'));
+                    tab.classList.add('active');
+                    const tabId = tab.dataset.tab;
+                    document.getElementById(`${tabId}-content`).classList.add('active');
+                    
+                    // 点击标签后滚动到顶部，方便操作
+                    window.scrollTo({
+                        top: 0,
+                        behavior: 'smooth'
+                    });
+                });
+            });
+            
+            // 添加批量行
+            addBatchRowBtn.addEventListener('click', addBatchRow);
+            
+            // 批量添加记录
+            addBatchRecordsBtn.addEventListener('click', addBatchRecords);
+            
+            // 筛选按钮
+            applyFilterBtn.addEventListener('click', applyFilter);
+            
+            // 切换查看类型
+            viewButtons.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    viewButtons.forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    currentView = btn.dataset.view;
+                    applyFilter();
+                });
+            });
+            
+            // 输入框聚焦时滚动到可视区域
+            const allInputs = document.querySelectorAll('input, select');
+            allInputs.forEach(input => {
+                input.addEventListener('focus', () => {
+                    setTimeout(() => {
+                        input.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'center'
+                        });
+                    }, 100);
+                });
+            });
+        }
+        
+        // 显示提示弹窗
+        function showToast(message, duration = 2000) {
+            toast.textContent = message;
+            toast.classList.add('show');
+            
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, duration);
+        }
+        
+        // 单条添加记录
+        function addSingleRecord() {
+            // 验证输入
+            if (!recordAmount.value || parseFloat(recordAmount.value) <= 0) {
+                showToast('请输入有效的金额！');
+                return;
+            }
+            
+            // 创建新记录
+            const newRecord = {
+                id: Date.now(),
+                date: recordDate.value,
+                type: recordType.value,
+                category: recordCategory.value,
+                amount: parseFloat(recordAmount.value),
+                note: recordNote.value || '-'
+            };
+            
+            // 添加到记录数组
+            records.push(newRecord);
+            
+            // 保存到本地存储
+            saveRecords();
+            
+            // 更新界面
+            updateFilteredData();
+            
+            // 清空输入框
+            recordAmount.value = '';
+            recordNote.value = '';
+            
+            // 苹果手机收起键盘
+            recordAmount.blur();
+            
+            showToast('记录添加成功！');
+        }
+        
+        // 添加批量行
+        function addBatchRow() {
+            const batchItems = document.querySelectorAll('.batch-item');
+            
+            // 创建新行
+            const newRow = document.createElement('div');
+            newRow.className = 'batch-item';
+            newRow.innerHTML = `
+                <div class="form-group">
+                    <label>日期</label>
+                    <input type="date" class="batch-date" required value="${recordDate.value}">
+                </div>
+                <div class="form-group">
+                    <label>类型</label>
+                    <select class="batch-type" required>
+                        <option value="income">收入</option>
+                        <option value="expense">支出</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>金额</label>
+                    <input type="number" class="batch-amount" min="0.01" step="0.01" required placeholder="0.00">
+                </div>
+                <div class="form-group">
+                    <label>分类</label>
+                    <select class="batch-category" required>
+                        <option value="salary">工资</option>
+                        <option value="bonus">奖金</option>
+                        <option value="food">餐饮</option>
+                        <option value="shopping">购物</option>
+                        <option value="transport">交通</option>
+                        <option value="housing">住房</option>
+                        <option value="entertainment">娱乐</option>
+                        <option value="other">其他</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>备注</label>
+                    <input type="text" class="batch-note" placeholder="可选">
+                </div>
+                <div class="form-group">
+                    <button class="btn btn-danger btn-sm remove-batch">删除</button>
+                </div>
+            `;
+            
+            // 添加到容器
+            batchContainer.appendChild(newRow);
+            
+            // 绑定删除事件
+            const removeBtn = newRow.querySelector('.remove-batch');
+            removeBtn.addEventListener('click', () => {
+                newRow.remove();
+                updateRemoveButtons();
+            });
+            
+            // 更新删除按钮显示状态
+            updateRemoveButtons();
+            
+            // 滚动到新添加的行
+            newRow.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center'
+            });
+        }
+        
+        // 更新删除按钮显示状态
+        function updateRemoveButtons() {
+            const batchItems = document.querySelectorAll('.batch-item');
+            const removeBtns = document.querySelectorAll('.remove-batch');
+            
+            removeBtns.forEach((btn, index) => {
+                btn.style.display = batchItems.length <= 1 ? 'none' : 'block';
+            });
+        }
+        
+        // 批量添加记录
+        function addBatchRecords() {
+            const batchItems = document.querySelectorAll('.batch-item');
+            const newRecords = [];
+            let hasError = false;
+            
+            // 验证并收集所有记录
+            batchItems.forEach((item, index) => {
+                const dateInput = item.querySelector('.batch-date');
+                const typeInput = item.querySelector('.batch-type');
+                const amountInput = item.querySelector('.batch-amount');
+                const categoryInput = item.querySelector('.batch-category');
+                const noteInput = item.querySelector('.batch-note');
+                
+                // 验证
+                if (!dateInput.value) {
+                    showToast(`第${index + 1}行：请选择日期！`);
+                    hasError = true;
+                    return;
+                }
+                
+                if (!amountInput.value || parseFloat(amountInput.value) <= 0) {
+                    showToast(`第${index + 1}行：请输入有效的金额！`);
+                    hasError = true;
+                    return;
+                }
+                
+                // 创建记录
+                newRecords.push({
+                    id: Date.now() + index,
+                    date: dateInput.value,
+                    type: typeInput.value,
+                    category: categoryInput.value,
+                    amount: parseFloat(amountInput.value),
+                    note: noteInput.value || '-'
+                });
+            });
+            
+            if (hasError) return;
+            
+            // 添加到记录数组
+            records = [...records, ...newRecords];
+            
+            // 保存到本地存储
+            saveRecords();
+            
+            // 更新界面
+            updateFilteredData();
+            
+            // 重置批量表单
+            batchContainer.innerHTML = `
+                <div class="batch-item">
+                    <div class="form-group">
+                        <label>日期</label>
+                        <input type="date" class="batch-date" required value="${recordDate.value}">
+                    </div>
+                    <div class="form-group">
+                        <label>类型</label>
+                        <select class="batch-type" required>
+                            <option value="income">收入</option>
+                            <option value="expense">支出</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>金额</label>
+                        <input type="number" class="batch-amount" min="0.01" step="0.01" required placeholder="0.00">
+                    </div>
+                    <div class="form-group">
+                        <label>分类</label>
+                        <select class="batch-category" required>
+                            <option value="salary">工资</option>
+                            <option value="bonus">奖金</option>
+                            <option value="food">餐饮</option>
+                            <option value="shopping">购物</option>
+                            <option value="transport">交通</option>
+                            <option value="housing">住房</option>
+                            <option value="entertainment">娱乐</option>
+                            <option value="other">其他</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>备注</label>
+                        <input type="text" class="batch-note" placeholder="可选">
+                    </div>
+                    <div class="form-group">
+                        <button class="btn btn-danger btn-sm remove-batch" style="display: none;">删除</button>
+                    </div>
+                </div>
+            `;
+            
+            showToast(`成功添加 ${newRecords.length} 条记录！`);
+        }
+        
+        // 应用筛选
+        function applyFilter() {
+            currentYear = parseInt(filterYear.value);
+            currentMonth = parseInt(filterMonth.value);
+            
+            // 更新界面显示
+            updateFilteredData();
+            
+            // 筛选后滚动到统计区域
+            document.querySelector('.stats-section').scrollIntoView({
+                behavior: 'smooth',
+                block: 'start'
+            });
+        }
+        
+        // 更新筛选后的数据
+        function updateFilteredData() {
+            // 更新统计标题
+            if (currentView === 'month') {
+                statTitle1.textContent = `${currentYear}年${currentMonth}月收入`;
+                statTitle2.textContent = `${currentYear}年${currentMonth}月支出`;
+                statTitle3.textContent = `${currentYear}年${currentMonth}月结余`;
+                recordsTitle.textContent = `${currentYear}年${currentMonth}月记账记录`;
+                yearSummaryContainer.style.display = 'none';
+            } else {
+                statTitle1.textContent = `${currentYear}年收入`;
+                statTitle2.textContent = `${currentYear}年支出`;
+                statTitle3.textContent = `${currentYear}年结余`;
+                recordsTitle.textContent = `${currentYear}年记账记录`;
+                yearSummaryContainer.style.display = 'block';
+                generateYearSummary();
+            }
+            
+            // 筛选记录
+            let filteredRecords = filterRecords();
+            
+            // 更新统计数据
+            updateStatistics(filteredRecords);
+            
+            // 更新记录列表
+            updateRecordsList(filteredRecords);
+            
+            // 更新图表
+            updateChart(filteredRecords);
+        }
+        
+        // 筛选记录
+        function filterRecords() {
+            let filteredRecords = [...records];
+            
+            // 按年份筛选
+            filteredRecords = filteredRecords.filter(record => {
+                const recordYear = new Date(record.date).getFullYear();
+                return recordYear === currentYear;
+            });
+            
+            // 按月筛选（如果是按月查看）
+            if (currentView === 'month' && currentMonth !== 0) {
+                filteredRecords = filteredRecords.filter(record => {
+                    const recordMonth = new Date(record.date).getMonth() + 1;
+                    return recordMonth === currentMonth;
+                });
+            }
+            
+            return filteredRecords;
+        }
+        
+        // 更新统计数据
+        function updateStatistics(filteredRecords) {
+            let incomeTotal = 0;
+            let expenseTotal = 0;
+            
+            // 计算收支总额
+            filteredRecords.forEach(record => {
+                if (record.type === 'income') {
+                    incomeTotal += record.amount;
+                } else {
+                    expenseTotal += record.amount;
+                }
+            });
+            
+            // 计算结余
+            const balanceTotal = incomeTotal - expenseTotal;
+            
+            // 更新显示（添加数字动画）
+            animateNumber(totalIncome, incomeTotal);
+            animateNumber(totalExpense, expenseTotal);
+            animateNumber(totalBalance, balanceTotal);
+            
+            // 根据结余正负调整颜色
+            totalBalance.style.color = balanceTotal >= 0 ? '#3498db' : '#e74c3c';
+        }
+        
+        // 数字动画
+        function animateNumber(element, targetValue) {
+            const duration = 800;
+            const startValue = parseFloat(element.textContent.replace(/[^0-9.]/g, '')) || 0;
+            const increment = (targetValue - startValue) / (duration / 16);
+            let currentValue = startValue;
+            
+            const timer = setInterval(() => {
+                currentValue += increment;
+                if ((increment > 0 && currentValue >= targetValue) || (increment < 0 && currentValue <= targetValue)) {
+                    clearInterval(timer);
+                    currentValue = targetValue;
+                }
+                element.textContent = `¥ ${currentValue.toFixed(2)}`;
+            }, 16);
+        }
+        
+        // 生成年度汇总
+        function generateYearSummary() {
+            // 初始化每月数据
+            const monthData = Array(12).fill().map(() => ({
+                income: 0,
+                expense: 0,
+                balance: 0
+            }));
+            
+            // 计算每月收支
+            records.forEach(record => {
+                const recordDateObj = new Date(record.date);
+                const recordYear = recordDateObj.getFullYear();
+                const recordMonth = recordDateObj.getMonth();
+                
+                if (recordYear === currentYear) {
+                    if (record.type === 'income') {
+                        monthData[recordMonth].income += record.amount;
+                    } else {
+                        monthData[recordMonth].expense += record.amount;
+                    }
+                    monthData[recordMonth].balance = monthData[recordMonth].income - monthData[recordMonth].expense;
+                }
+            });
+            
+            // 清空表格
+            yearSummaryBody.innerHTML = '';
+            
+            // 生成月度汇总行
+            let yearIncome = 0;
+            let yearExpense = 0;
+            
+            monthData.forEach((data, index) => {
+                yearIncome += data.income;
+                yearExpense += data.expense;
+                
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${index + 1}月</td>
+                    <td>¥ ${data.income.toFixed(2)}</td>
+                    <td>¥ ${data.expense.toFixed(2)}</td>
+                    <td style="color: ${data.balance >= 0 ? '#3498db' : '#e74c3c'}">
+                        ¥ ${data.balance.toFixed(2)}
+                    </td>
+                `;
+                yearSummaryBody.appendChild(tr);
+            });
+            
+            // 更新年度总计
+            const yearBalance = yearIncome - yearExpense;
+            yearTotalIncome.textContent = `¥ ${yearIncome.toFixed(2)}`;
+            yearTotalExpense.textContent = `¥ ${yearExpense.toFixed(2)}`;
+            yearTotalBalance.textContent = `¥ ${yearBalance.toFixed(2)}`;
+            yearTotalBalance.style.color = yearBalance >= 0 ? '#3498db' : '#e74c3c';
+        }
+        
+        // 更新记录列表
+        function updateRecordsList(filteredRecords) {
+            // 清空列表
+            recordsList.innerHTML = '';
+            
+            // 如果没有记录
+            if (filteredRecords.length === 0) {
+                recordsList.innerHTML = `
+                    <tr>
+                        <td colspan="6">
+                            <div class="empty-state">
+                                <i>📝</i>
+                                暂无记录，请添加记账数据
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+            
+            // 按日期倒序排序
+            filteredRecords.sort((a, b) => new Date(b.date) - new Date(a.date));
+            
+            // 渲染记录列表
+            filteredRecords.forEach(record => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${record.date}</td>
+                    <td>${record.type === 'income' ? '<span style="color: #2ecc71; font-weight: 500;">收入</span>' : '<span style="color: #e74c3c; font-weight: 500;">支出</span>'}</td>
+                    <td>${categoryNames[record.category]}</td>
+                    <td>${record.amount.toFixed(2)}</td>
+                    <td>${record.note}</td>
+                    <td>
+                        <button class="btn btn-danger btn-sm" onclick="deleteRecord(${record.id})">删除</button>
+                    </td>
+                `;
+                recordsList.appendChild(tr);
+            });
+        }
+        
+        // 更新图表
+        function updateChart(filteredRecords) {
+            if (currentView === 'month') {
+                // 按月查看 - 按日期分组
+                const dailyData = {};
+                
+                filteredRecords.forEach(record => {
+                    const dateStr = record.date;
+                    if (!dailyData[dateStr]) {
+                        dailyData[dateStr] = { income: 0, expense: 0 };
+                    }
+                    
+                    if (record.type === 'income') {
+                        dailyData[dateStr].income += record.amount;
+                    } else {
+                        dailyData[dateStr].expense += record.amount;
+                    }
+                });
+                
+                // 准备图表数据
+                const dates = Object.keys(dailyData).sort();
+                const incomeData = [];
+                const expenseData = [];
+                
+                dates.forEach(date => {
+                    incomeData.push(dailyData[date].income);
+                    expenseData.push(dailyData[date].expense);
+                });
+                
+                // 更新图表配置
+                expenseChart.options.plugins.title.text = `${currentYear}年${currentMonth}月收支趋势`;
+                expenseChart.options.scales.x.title.text = '日期';
+                
+                // 更新图表数据
+                expenseChart.data.labels = dates;
+                expenseChart.data.datasets[0].data = incomeData;
+                expenseChart.data.datasets[1].data = expenseData;
+                
+            } else {
+                // 按年查看 - 按月份分组
+                const monthlyData = Array(12).fill().map(() => ({ income: 0, expense: 0 }));
+                
+                filteredRecords.forEach(record => {
+                    const recordMonth = new Date(record.date).getMonth();
+                    if (record.type === 'income') {
+                        monthlyData[recordMonth].income += record.amount;
+                    } else {
+                        monthlyData[recordMonth].expense += record.amount;
+                    }
+                });
+                
+                // 准备图表数据
+                const months = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
+                const incomeData = [];
+                const expenseData = [];
+                
+                monthlyData.forEach(data => {
+                    incomeData.push(data.income);
+                    expenseData.push(data.expense);
+                });
+                
+                // 更新图表配置
+                expenseChart.options.plugins.title.text = `${currentYear}年收支趋势`;
+                expenseChart.options.scales.x.title.text = '月份';
+                
+                // 更新图表数据
+                expenseChart.data.labels = months;
+                expenseChart.data.datasets[0].data = incomeData;
+                expenseChart.data.datasets[1].data = expenseData;
+            }
+            
+            // 更新图表
+            expenseChart.update();
+        }
+        
+        // 清空所有记录
+        function clearAllRecords() {
+            if (confirm('确定要清空所有记账记录吗？此操作不可恢复！')) {
+                records = [];
+                saveRecords();
+                updateFilteredData();
+                showToast('所有记录已清空！');
+            }
+        }
+        
+        // 删除单条记录
+        function deleteRecord(id) {
+            if (confirm('确定要删除这条记录吗？')) {
+                records = records.filter(record => record.id !== id);
+                saveRecords();
+                updateFilteredData();
+                showToast('记录已删除！');
+            }
+        }
+        
+        // 保存记录到本地存储（兼容苹果）
+        function saveRecords() {
+            try {
+                localStorage.setItem('accountingRecords', JSON.stringify(records));
+            } catch (e) {
+                showToast('存储失败，请清理Safari缓存后重试！');
+            }
+        }
+        
+        // 暴露删除函数到全局作用域
+        window.deleteRecord = deleteRecord;
+    </script>
+</body>
+</html>
